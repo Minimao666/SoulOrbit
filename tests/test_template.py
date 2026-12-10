@@ -17,7 +17,7 @@ class TemplateReleaseTests(unittest.TestCase):
 
     def test_no_embedded_storage_or_audio_credentials(self):
         for path in ROOT.rglob("*"):
-            if path.is_file() and "__pycache__" not in path.parts:
+            if path.is_file() and not {".git", "__pycache__"} & set(path.parts):
                 text = path.read_text(encoding="utf-8-sig")
                 for pattern in (r"https?://(?:drive|docs)\.google\.com/[^\s]+",
                                 r"(?i)voice[_ -]?id\s*[:=]\s*[\"']?[A-Za-z0-9]{16,}",
@@ -43,7 +43,7 @@ class TemplateReleaseTests(unittest.TestCase):
 
     def test_no_private_source_files(self):
         for path in ROOT.rglob("*"):
-            if path.is_file() and "__pycache__" not in path.parts:
+            if path.is_file() and not {".git", "__pycache__"} & set(path.parts):
                 self.assertNotIn(".formal-short-cards", str(path))
                 self.assertNotIn("PARALLEL_STATE.json", path.name)
                 self.assertNotIn(".env", path.name)
@@ -56,3 +56,4 @@ class TemplateReleaseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
