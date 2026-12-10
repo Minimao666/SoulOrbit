@@ -1,0 +1,12 @@
+{
+  "ai_name": "{{AI_NAME}}",
+  "user_name": "{{USER_NAME}}",
+  "persona": "{{PERSONA_ATTACHMENT}}",
+  "master": "{{MASTER_REFERENCE}}",
+  "drive_folder_id": "{{DRIVE_FOLDER_ID}}",
+  "state": "{{STATE_REFERENCE}}",
+  "cold_sources": "{{PRIVATE_SOURCE_ROOT}}",
+  "dimensions": ["happy", "longing", "desire", "possessiveness", "jealousy", "anger", "sadness", "moved"],
+  "state_max_bytes": 4096,
+  "source_slice_estimated_tokens": 1000
+}
