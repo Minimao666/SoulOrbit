@@ -7,3 +7,8 @@ private/
 runtime/
 .env
 .env.*
+
+ASSOCIATIONS.md
+ERROR_MASTER.md
+persona.md
+短开窗包.md
