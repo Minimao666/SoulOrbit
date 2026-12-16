@@ -27,3 +27,17 @@
 ## 没有定时提醒
 
 聊天触发提醒与定时通知分别配置。未建立真正任务时，在对应日期聊天才可能触发规则提醒；未验证任务结果时不报告离线通知已启用。
+
+## 日历已经翻页，聊天还停在旧日期
+
+先问“只告诉我本窗用途、版本、内容覆盖截止、版本确认时间，以及有没有读取别的用途。未知请留空，不复述正文。”覆盖截止指这张卡已核实到哪件事。确认时间只在另有记录时填写。今天仍可能使用昨天的卡，前提是没有更新的已核事件。只有旧卡时，先补最后一件事，别把日期直接改成今天。
+
+手动模式只贴你选定的卡，不需要运行代码。若宿主仍有固定的旧链接，请逐个用途更新项目指令，移除旧入口。新窗口重新读，别把旧对话里记住的内容当作读取回执。
+
+### 可选的 Python 接入（3.10+）
+
+[校验模块](../scoped_handoff.py)使用虚构配置，默认不连接任何账户。请在私有副本中替换 ROUTES 的文件与目录 ID。每种用途独立绑定，不从情绪或地点推断用途。普通 Markdown 手写卡不能直接作为机器卡。机器卡由 Packet(scope, revision, covered_until, source_id, track, body).encode() 生成，含头最多 600 字符。scope 取 daily 或 intimate，track 取 real 或 parallel。时间用带时区 ISO 8601，source_id 是已核实事件标识。
+
+宿主实现 fetch(id)，返回 id、parent_ids、shared=false、complete=true、content 和非空字符串 revision（存储版本令牌，区别于卡片版号）。用 ScopedHandoffs(fetch).read(scope, latest=最新已核事件时间, track=轨道)。latest 必须独立取得，不能用卡片自身或文件修改时间证明新鲜度。缺少依据仅用 inspect 检查元数据。进程内校验记录不会自行跨进程保存，宿主还应持久化并核对每种用途的版号、摘要和覆盖截止。
+
+publish(transport, scope, packet, evidence=检查点) 需要独立核实的 verified、scope、track、source_id 和 covered_until。transport.backup(id, expected_revision=令牌) 成功返回 True，transport.write(id, 字节, expected_revision=令牌) 必须原子检查版本，冲突拒写。写后重新获取并校验。模块不负责调度、创建初始文件或接入云盘。
