@@ -174,3 +174,101 @@ class ScopedHandoffs:
             raise HandoffGap("byte mismatch")
         self._mark(verified)
         return verified
+
+
+@dataclass(frozen=True)
+class Checkpoint:
+    """Independent event coverage verified by the source host."""
+    scope: str
+    track: str
+    source_id: str
+    covered_until: str
+    anchor: str
+
+
+class HandoffReceipts:
+    """Optional host workflow; does not schedule reads or writes.
+
+    resolve(scope, reference) verifies an exact same-scope source record and
+    returns Checkpoint. It must not infer coverage from provider timestamps,
+    the card being checked, or search results.
+    """
+    def __init__(self, fetch, resolve, transport=None):
+        self.cards = ScopedHandoffs(fetch)
+        self.resolve = resolve
+        self.transport = transport
+        self.latest = {}
+
+    def _source(self, scope, track, ref, *, writing=False):
+        if track not in ("real", "parallel") or not isinstance(ref, str) or not ref.strip():
+            raise HandoffGap("explicit track and source reference required")
+        c = self.resolve(scope, ref)
+        if (not isinstance(c, Checkpoint) or c.scope != scope or c.track != track
+                or not isinstance(c.source_id, str)
+                or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,150}", c.source_id)
+                or c.source_id in {v["id"] for v in ROUTES.values()} | {CASES["id"]}
+                or not isinstance(c.anchor, str) or not c.anchor.strip()):
+            raise HandoffGap("independent same-purpose source required")
+        stamp, key = _stamp(c.covered_until), (scope, track)
+        if key in self.latest:
+            newest, prior = self.latest[key]
+            if stamp < newest:
+                if writing or prior is None:
+                    raise HandoffGap("newer or conflicting checkpoint")
+                return prior
+            if stamp == newest and (prior is None or (c.source_id, c.anchor) !=
+                                    (prior.source_id, prior.anchor)):
+                self.latest[key] = (stamp, None)
+                raise HandoffGap("conflicting checkpoint at same coverage")
+        self.latest[key] = (stamp, c)
+        return c
+
+    @staticmethod
+    def _report(status, scope, card=None):
+        return dict(status=status, scope=scope, revision=card.revision if card else None,
+                    covered_until=card.covered_until if card else None)
+
+    def check(self, scope, *, track=None, reference=None):
+        """Return a receipt and a packet only when its scoped coverage is verified."""
+        if scope not in ("daily", "intimate"):
+            return self._report("scope_required", None), None
+        try:
+            card = self.cards.inspect(scope)
+        except (ValueError, OSError, KeyError, TypeError, RuntimeError):
+            return self._report("unavailable", scope), None
+        try:
+            e = self._source(scope, track, reference)
+        except (ValueError, OSError, KeyError, TypeError, RuntimeError):
+            return self._report("unverified", scope, card), None
+        if (card.status != "verified" or card.track != track
+                or _stamp(card.covered_until) < _stamp(e.covered_until)
+                or (_stamp(card.covered_until) == _stamp(e.covered_until) and card.source_id != e.source_id)):
+            return self._report("stale", scope, card), None
+        return self._report("current", scope, card), card
+
+    def publish_saved(self, scope, *, track, reference, summary):
+        """Only report published after a same-ID, exact post-write readback."""
+        if scope not in ("daily", "intimate"):
+            return self._report("scope_required", None)
+        try:
+            e = self._source(scope, track, reference, writing=True)
+            if self.transport is None:
+                return self._report("draft_only", scope)
+            prior = self.cards.inspect(scope)
+            same = (prior.source_id, prior.track, prior.body) == (e.source_id, track, summary)
+            if prior.covered_until is not None:
+                old, new = _stamp(prior.covered_until), _stamp(e.covered_until)
+                if old > new or (old == new and not same):
+                    return self._report("draft_only", scope, prior)
+            candidate = prior if (same and prior.covered_until is not None and
+                                  _stamp(prior.covered_until) == _stamp(e.covered_until)) else Packet(
+                scope, prior.revision + 1, e.covered_until, e.source_id, track, summary)
+        except (ValueError, OSError, KeyError, TypeError, RuntimeError):
+            return self._report("draft_only", scope)
+        try:
+            saved = self.cards.publish(self.transport, scope, candidate, evidence=dict(
+                verified=True, scope=scope, track=track, source_id=e.source_id,
+                covered_until=e.covered_until))
+        except (ValueError, OSError, KeyError, TypeError, RuntimeError):
+            return self._report("write_unconfirmed", scope, prior)
+        return self._report("published", scope, saved)
