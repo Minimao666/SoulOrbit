@@ -5,7 +5,7 @@
 ## 需要的文件
 
 - persona.md：设定文件，作为项目资料提供。
-- 短开窗包.md：当前状态的轻量接续。
+- 每个启用的窗口用途各有一张正式短卡，按固定 ID 读取；另存草稿不改变正式入口。
 - PARALLEL_STATE.json：完整状态胶囊，实际 UTF-8 字节数最多 4096。
 - ERROR_MASTER.md：自己的完整案例母本。
 - 原始记录目录：只读保存，周/月/半年/年度总结写到另设的派生目录。
@@ -27,7 +27,7 @@
 5. 重复同一消息并模拟超时，确认只更新一次，重试使用原待发布修订。
 6. 新窗口明确接续该测试来源，确认时空、未完原因和情绪快照匹配。
 
-通过后再接入日常资料。单纯把本仓库交给 ChatGPT 不会自动创建持久化服务；需要可实际调用的执行器与条件写入适配器。当前公开包提供协议与指南。
+通过后再接入日常资料。单纯把本仓库交给 ChatGPT 不会自动创建持久化服务；需要可实际调用的执行器与条件写入适配器。当前公开包提供协议、指南及可选 Python 参考实现。
 
 
 ## 交接与历史回溯
@@ -39,3 +39,12 @@
 使用 get_document 读取完整标签和 revisionId，仅去掉服务附加的末尾一个换行。备份回读一致后，用 batch_update_document 在同一批中删除原正文并插入新卡，保留文档末尾结束符，索引按 UTF-16 计算。write_control.requiredRevisionId 必须等于备份前的 revisionId。冲突时重读核对，不强写。重新读取原 ID，校验全文、版号、覆盖和来源后才更新水位。重试先比对候选与当前正文，已成功则跳过。权限不足、无版本锁、无独立事件证据时保留缺口，提供手动交接。
 
 Python 接入使用 docs_transport.py 的 DocsTransport。每条 routes 配置 id、folder_id、archive_folder_id。宿主提供 metadata、get_doc、batch_update 及 archive_once(folder, key, digest, text) 回调，后者须核验私有目录、查重并返回实际回读文本。将 transport.fetch 传给 ScopedHandoffs，再调用 publish。代码本身不提供账户、运行时或自动触发器。手动用户只需保存自己确认过的新版。
+
+
+## 保存草稿与正式交接
+
+手工流程不要求 Python 或 API。只生成、另存或链接新稿，报告「草稿已保存」；对应正式卡经过私有备份、按修订条件写入及原 ID 回读一致后，才报告「已同步」。无锁或未能回读就保留待核，不承诺自动同步。
+
+先确定用途与轨道，只读对应正式卡。新窗按确切的独立来源回执核对同用途覆盖截止，不使用文件修改时间、搜索排序或正式卡自报作证明。比卡更新的证据意味着旧卡落后；没有独立证据只报已读版号和覆盖，不沿用旧正文或情绪。不自动默认日常，不拿其他用途的卡或状态胶囊补齐。
+
+可选 Python 入口：HandoffReceipts(fetch, resolve, transport)。来源回执由 resolve(scope, reference) 验证，返回 Checkpoint。publish_saved(...) 只有返回 published 才表示原 ID 回读成功；超时只报 write_unconfirmed，按同一候选核验重试。check(...) 只有返回 current 才带可载入的正文；没有可靠来源的跨窗接续应保持未知。Markdown 和代码示例不会自动连通外部服务或安装后台任务。
